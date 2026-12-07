@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="JO BLAST" />
+  <title>JO BLAST</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="unity-container">
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+  </div>
+
+  <div id="loading-overlay">
+    <div class="logo">JO BLAST</div>
+    <div class="progress-track">
+      <div id="progress-fill"></div>
+    </div>
+    <div id="loading-text">読み込み中... 0%</div>
+  </div>
+
+  <!-- 縦向き警告オーバーレイ -->
+  <div id="portrait-overlay" aria-hidden="true">
+    <div class="portrait-card">
+      <div class="rotate-icon">↻</div>
+      <h2>横向きにして遊んでね</h2>
+      <p>JO BLAST は横画面専用のアクションゲームです。<br />端末を横に回転させてください。</p>
+    </div>
+  </div>
+
+  <!-- iPhone Safari 向け「ホーム画面に追加」案内バー -->
+  <div id="ios-install-banner" hidden>
+    <span>iPhone Safari は全画面表示に非対応です。画面下の「共有」→「ホーム画面に追加」から起動すると広く遊べます。</span>
+    <button id="ios-banner-close" type="button" aria-label="閉じる">✕</button>
+  </div>
+
+  <script src="Build/WebGL.loader.js"></script>
+  <script>
+    (function () {
+      const canvas = document.querySelector("#unity-canvas");
+      const loadingOverlay = document.querySelector("#loading-overlay");
+      const progressFill = document.querySelector("#progress-fill");
+      const loadingText = document.querySelector("#loading-text");
+      const portraitOverlay = document.querySelector("#portrait-overlay");
+      const iosBanner = document.querySelector("#ios-install-banner");
+      const iosBannerClose = document.querySelector("#ios-banner-close");
+
+      // 誤操作防止（スクロール・ピンチズーム・ダブルタップズーム・長押しメニュー）
+      let lastTouchEnd = 0;
+      document.addEventListener("contextmenu", function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener("gesturechange", function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener("gestureend", function (e) { e.preventDefault(); }, { passive: false });
+      document.addEventListener("touchmove", function (e) {
+        if (e.target === canvas || e.touches.length > 1) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+      document.addEventListener("touchend", function (e) {
+        const now = Date.now();
+        if (now - lastTouchEnd <= 300) {
+          e.preventDefault();
+        }
+        lastTouchEnd = now;
+      }, { passive: false });
+
+      // 最初のタップでブラウザのAudioContext制限を解除する補助
+      function unlockBrowserAudio() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            if (ctx.state === "suspended") {
+              ctx.resume();
+            }
+          }
+        } catch (_) {}
+        window.removeEventListener("touchstart", unlockBrowserAudio);
+        window.removeEventListener("mousedown", unlockBrowserAudio);
+      }
+      window.addEventListener("touchstart", unlockBrowserAudio, { passive: true });
+      window.addEventListener("mousedown", unlockBrowserAudio, { passive: true });
+
+      // 縦画面チェック
+      function updateOrientationUI() {
+        const isPortrait = window.innerHeight > window.innerWidth;
+        portraitOverlay.classList.toggle("visible", isPortrait);
+        portraitOverlay.setAttribute("aria-hidden", isPortrait ? "false" : "true");
+      }
+      window.addEventListener("resize", updateOrientationUI);
+      window.addEventListener("orientationchange", updateOrientationUI);
+      updateOrientationUI();
+
+      // iPhone Safari かつ通常ブラウザ起動のときだけ「ホーム画面に追加」案内を表示
+      const ua = navigator.userAgent || "";
+      const isIOS = /iPhone|iPad|iPod/i.test(ua);
+      const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
+      const isStandalone = window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
+      if (isIOS && isSafari && !isStandalone) {
+        iosBanner.hidden = false;
+      }
+      iosBannerClose.addEventListener("click", function () {
+        iosBanner.hidden = true;
+      });
+
+      // iPhone Safari のメモリ制限対策として DPR を最大 2 に制限
+      const cappedDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const config = {
+        dataUrl: "Build/WebGL.data.unityweb",
+        frameworkUrl: "Build/WebGL.framework.js.unityweb",
+        codeUrl: "Build/WebGL.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "JO BLAST Studio",
+        productName: "JO BLAST",
+        productVersion: "0.1.0",
+        devicePixelRatio: cappedDpr,
+      };
+
+      createUnityInstance(canvas, config, function (progress) {
+        const pct = Math.round(progress * 100);
+        progressFill.style.width = pct + "%";
+        loadingText.textContent = "読み込み中... " + pct + "%";
+      }).then(function () {
+        loadingOverlay.style.display = "none";
+      }).catch(function (message) {
+        loadingText.textContent = "起動エラー: " + message;
+      });
+    })();
+  </script>
+</body>
+</html>
